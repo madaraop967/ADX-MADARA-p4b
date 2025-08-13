@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ur" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Prediction Panel with Website</title>
+<link href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Basic styling for the body */
+body{margin:0;font-family:'El Messiri',sans-serif;background:#f5f5f5;overflow:hidden;}
+
+/* The iframe for the website */
+#game-iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:none;z-index:0;}
+
+/* Panel styling - INCREASED SIZE */
+.top-panel{position:fixed;top:15px;left:50%;transform:translateX(-50%);z-index:1000;}
+.top-card{display:flex;align-items:center;gap:16px;background:linear-gradient(135deg,#6a11cb,#2575fc);color:white;border-radius:24px;padding:12px 20px;box-shadow:0 6px 20px rgba(0,0,0,0.3);}
+.dot-live{width:10px;height:10px;border-radius:50%;background:red;animation:blink 1s infinite;}
+@keyframes blink{50%{opacity:0.4}}
+.panel-item{display:flex;align-items:center;gap:6px;font-size:16px;}
+.close-btn{background:none;border:none;font-size:18px;color:white;cursor:pointer;}
+
+/* FAB button */
+.fab{position:fixed;bottom:20px;right:20px;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#ff512f,#dd2476);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 10px rgba(0,0,0,0.3);z-index:1000;}
+.fab svg{width:28px;height:28px;fill:white;}
+
+/* History overlay */
+.history-overlay{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:linear-gradient(135deg,#ece9e6,#ffffff);z-index:2000;overflow-y:auto;padding:10px;box-sizing:border-box;}
+.history-header{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.back-btn{background:none;border:none;font-size:20px;cursor:pointer;}
+.hist-item{display:flex;justify-content:space-between;align-items:center;padding:10px;}
+.hist-item:nth-child(odd){background:linear-gradient(90deg,#f9f9f9,#e3f2fd);}
+.hist-item:nth-child(even){background:linear-gradient(90deg,#fff3e0,#fce4ec);}
+.win-icon{font-size:22px;animation:glow 1.5s infinite alternate;}
+@keyframes glow{0%{filter:drop-shadow(0 0 3px gold);}100%{filter:drop-shadow(0 0 8px gold);}}
+.loss-icon svg{width:22px;height:22px;animation:shake 0.5s infinite;}
+@keyframes shake{0%,100%{transform:translateX(0);}25%{transform:translateX(-2px);}75%{transform:translateX(2px);}}
+.pending-icon svg{width:22px;height:22px;fill:steelblue;animation:rotate 2s linear infinite;}
+@keyframes rotate{100%{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+
+<iframe id="game-iframe" src="https://jalwagame.com/"></iframe>
+
+<div class="top-panel" id="topPanel">
+  <div class="top-card">
+    <div class="panel-item"><span class="dot-live"></span>LIVE</div>
+    <div class="panel-item">WINGO 1min </div>
+    <div class="panel-item" id="periodNo">#-</div>
+    <div class="panel-item" id="predLabel">-</div>
+    <button class="close-btn" onclick="document.getElementById('topPanel').style.display='none'">✕</button>
+  </div>
+</div>
+
+<div class="fab" onclick="openHistory()">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 20c4.418 0 8-3.582 8-8s-3.582-8-8-8-8 3.582-8 8 3.582 8 8 8zm0-14c3.309 0 6 2.691 6 6s-2.691 6-6 6-6-2.691-6-6 2.691-6 6-6zm1 6h4v2h-6V7h2v5z"/></svg>
+</div>
+
+<div class="history-overlay" id="historyOverlay">
+  <div class="history-header">
+    <button class="back-btn" onclick="closeHistory()">←</button>
+    <h3>Prediction History</h3>
+  </div>
+  <div id="historyList"></div>
+</div>
+
+<script>
+// You can change the website URL here as needed.
+const websiteUrl = "https://91appe.com/#/register?invitationCode=1814746452";
+document.getElementById('game-iframe').src = websiteUrl;
+
+let predictionHistory = [];
+let currentPeriod = null;
+let lastPredictedPeriod = null;
+
+function weightedChoice(weights) {
+  const total = Object.values(weights).reduce((sum, weight) => sum + weight, 0);
+  let random = Math.random() * total;
+  for (const [choice, weight] of Object.entries(weights)) {
+      random -= weight;
+      if (random <= 0) return choice;
+  }
+  return Object.keys(weights)[0];
+}
+
+function predictBigOrSmall(periodNumber) {
+  const digits = periodNumber.toString().split('').map(Number);
+  const digitSum = digits.reduce((sum, digit) => sum + digit, 0);
+  let level1Weights;
+  if (digitSum >= 18) { level1Weights = { "Big": 0.3, "Small": 0.7 }; }
+  else if (digitSum >= 9) { level1Weights = { "Big": 0.5, "Small": 0.5 }; }
+  else { level1Weights = { "Big": 0.7, "Small": 0.3 }; }
+  const level1Choice = weightedChoice(level1Weights);
+  const lastDigit = digits[digits.length - 1];
+  let level2Weights;
+  if (lastDigit % 2 === 0) {
+      level2Weights = level1Choice === "Big" ? { "Big": 0.4, "Small": 0.6 } : { "Big": 0.6, "Small": 0.4 };
+  } else {
+      level2Weights = level1Choice === "Big" ? { "Big": 0.6, "Small": 0.4 } : { "Big": 0.4, "Small": 0.6 };
+  }
+  const level2Choice = weightedChoice(level2Weights);
+  const middleDigit = digits[1] || 0;
+  let level3Weights;
+  if ([1, 3, 7].includes(middleDigit)) {
+      level3Weights = level2Choice === "Big" ? { "Big": 0.5, "Small": 0.5 } : { "Big": 0.6, "Small": 0.4 };
+  } else {
+      level3Weights = level2Choice === "Big" ? { "Big": 0.6, "Small": 0.4 } : { "Big": 0.5, "Small": 0.5 };
+  }
+  return weightedChoice(level3Weights);
+}
+
+async function fetchGameResult() {
+  try {
+    const ts = Date.now();
+    const res = await fetch(`https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json?ts=${ts}`);
+    const data = await res.json();
+    return data?.data?.list || [];
+  } catch { return []; }
+}
+
+async function updatePanel() {
+  const data = await fetchGameResult();
+  if (!data.length) return;
+  currentPeriod = data[0].issueNumber;
+  const nextPeriod = (BigInt(currentPeriod) + 1n).toString();
+
+  if (lastPredictedPeriod !== nextPeriod) {
+    let predLabel = predictBigOrSmall(nextPeriod);
+    predLabel = predLabel === "Big" ? "Small" : "Big"; // ULTA LOGIC
+    lastPredictedPeriod = nextPeriod;
+    predictionHistory.unshift({ period: nextPeriod, predicted: predLabel, actual: null });
+  }
+
+  document.getElementById('periodNo').innerText = `#${nextPeriod.slice(-5)}`;
+  document.getElementById('predLabel').innerText = predictionHistory[0].predicted;
+
+  predictionHistory.forEach(item => {
+    const match = data.find(d => d.issueNumber === item.period);
+    if (match && item.actual === null) {
+      item.actual = parseInt(match.number) >= 5 ? 'Big' : 'Small';
+    }
+  });
+
+  renderHistory();
+}
+
+function renderHistory() {
+  const historyEl = document.getElementById('historyList');
+  historyEl.innerHTML = '';
+  predictionHistory.forEach(item => {
+    let iconHTML = '';
+    if (item.actual === null) {
+      iconHTML = `<span class="pending-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 1a11 11 0 1 0 11 11A11.013 11.013 0 0 0 12 1Zm0 20a9 9 0 1 1 9-9 9.01 9.01 0 0 1-9 9Zm.5-9V7h-1v6h5v-1Z"/></svg></span>`;
+    } else if (item.predicted === item.actual) {
+      iconHTML = `<span class="win-icon">👑</span>`;
+    } else {
+      iconHTML = `<span class="loss-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="red"/><text x="50%" y="55%" text-anchor="middle" font-size="12" fill="white">💀</text></svg></span>`;
+    }
+    const div = document.createElement('div');
+    div.className = 'hist-item';
+    div.innerHTML = `<span>#${item.period.slice(-5)}</span><span>${item.predicted}</span><span>Actual: ${item.actual || '?'}</span>${iconHTML}`;
+    historyEl.appendChild(div);
+  });
+}
+
+function openHistory() { document.getElementById('historyOverlay').style.display = 'block'; }
+function closeHistory() { document.getElementById('historyOverlay').style.display = 'none'; }
+
+updatePanel();
+setInterval(updatePanel, 5000);
+</script>
+</body>
+</html>
